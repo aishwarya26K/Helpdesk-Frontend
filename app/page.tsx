@@ -2,11 +2,49 @@
 
 import { useState } from 'react'
 
+interface ChatMessage {
+  role: 'user' | 'assistant'
+  content: string
+}
+
+interface TicketData {
+  category?: string
+  urgency?: string
+  summary?: string
+  order_id?: string | null
+}
+
+interface UsageStats {
+  lastReplyTokens: number
+  lastReplyCost: number
+  sessionCost: number
+}
+
+// The backend appends a footer like "\n\n[182 tokens · $0.000051 · session: $0.000093]"
+// to the end of each streamed reply. Strip it out of what's displayed, and pull the
+// numbers out separately so the UI can show them on demand instead of inline.
+function splitFooter(raw: string): { text: string; stats: UsageStats | null } {
+  const match = raw.match(/\n\n\[(\d+) tokens · \$([\d.]+) · session: \$([\d.]+)\]$/)
+  if (!match) return { text: raw, stats: null }
+  return {
+    text: raw.slice(0, match.index),
+    stats: {
+      lastReplyTokens: Number(match[1]),
+      lastReplyCost: Number(match[2]),
+      sessionCost: Number(match[3]),
+    },
+  }
+}
+
 export default function Home() {
   const [text, setText] = useState('')
-  const [answer, setAnswer] = useState('')
+  const [chat, setChat] = useState<ChatMessage[]>([])
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
+  const [ticket, setTicket] = useState<TicketData | null>(null)
+  const [ticketLoading, setTicketLoading] = useState(false)
+  const [stats, setStats] = useState<UsageStats | null>(null)
+  const [showStats, setShowStats] = useState(false)
 
   async function handleReset() {
     setError('')
@@ -15,10 +53,35 @@ export default function Home() {
       if (!res.ok) {
         throw new Error(`Reset failed with status ${res.status}`)
       }
-      setAnswer('')
+      setChat([])
+      setTicket(null)
+      setStats(null)
       setText('')
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to reset')
+    }
+  }
+
+  async function handleRaiseTicket() {
+    setError('')
+    setTicket(null)
+    setTicketLoading(true)
+    try {
+      const res = await fetch('http://localhost:8000/ticket', { method: 'POST' })
+      const data = await res.json()
+
+      if (!res.ok) {
+        // FastAPI validation errors return { detail: ... } on 422
+        throw new Error(
+          typeof data.detail === 'string' ? data.detail : `Ticket request failed with status ${res.status}`
+        )
+      }
+
+      setTicket(data)
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to raise ticket')
+    } finally {
+      setTicketLoading(false)
     }
   }
 
@@ -26,15 +89,23 @@ export default function Home() {
     e.preventDefault()
     if (!text.trim()) return
 
+    const question = text
     setLoading(true)
     setError('')
-    setAnswer('')
+    setText('')
+    setChat((prev) => [
+      ...prev,
+      { role: 'user', content: question },
+      { role: 'assistant', content: '' },
+    ])
+
+    let raw = ''
 
     try {
       const res = await fetch('http://localhost:8000/ask', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ text }),
+        body: JSON.stringify({ text: question }),
       })
 
       if (!res.ok) {
@@ -50,8 +121,16 @@ export default function Home() {
       while (true) {
         const { done, value } = await reader.read()
         if (done) break
-        const delta = decoder.decode(value, { stream: true })
-        setAnswer((prev) => prev + delta)
+        raw += decoder.decode(value, { stream: true })
+
+        const { text: displayText, stats: parsedStats } = splitFooter(raw)
+        setChat((prev) => {
+          const next = [...prev]
+          const last = next[next.length - 1]
+          next[next.length - 1] = { ...last, content: displayText }
+          return next
+        })
+        if (parsedStats) setStats(parsedStats)
       }
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Something went wrong')
@@ -61,7 +140,7 @@ export default function Home() {
   }
 
   return (
-    <div className="flex min-h-screen flex-col items-center justify-center bg-zinc-50 px-4 dark:bg-black">
+    <div className="flex min-h-screen flex-col items-center bg-zinc-50 px-4 py-10 dark:bg-black">
       <main className="w-full max-w-xl">
         <h1 className="mb-6 text-2xl font-semibold text-black dark:text-zinc-50">
           HelpDesk Support Assistant
@@ -92,13 +171,72 @@ export default function Home() {
           </button>
         </form>
 
+        <div className="mt-3 flex gap-2">
+          <button
+            type="button"
+            onClick={handleRaiseTicket}
+            disabled={ticketLoading}
+            className="rounded-md border border-zinc-300 px-4 py-2 text-sm text-black disabled:opacity-50 dark:border-zinc-700 dark:text-zinc-50"
+          >
+            {ticketLoading ? 'Raising ticket...' : 'Raise ticket'}
+          </button>
+          <button
+            type="button"
+            onClick={() => setShowStats((v) => !v)}
+            disabled={!stats}
+            className="rounded-md border border-zinc-300 px-4 py-2 text-sm text-black disabled:opacity-50 dark:border-zinc-700 dark:text-zinc-50"
+          >
+            {showStats ? 'Hide usage' : 'Show usage'}
+          </button>
+        </div>
+
+        {showStats && stats && (
+          <div className="mt-3 rounded-md border border-zinc-200 bg-white p-3 text-sm text-black dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-50">
+            <p>Session cost so far: <strong>${stats.sessionCost.toFixed(6)}</strong></p>
+            <p className="text-zinc-600 dark:text-zinc-400">
+              Last reply: {stats.lastReplyTokens} tokens · ${stats.lastReplyCost.toFixed(6)}
+            </p>
+          </div>
+        )}
+
         {error && (
           <p className="mt-4 text-sm text-red-600 dark:text-red-400">{error}</p>
         )}
 
-        {answer && (
-          <div className="mt-6 rounded-md border border-zinc-200 bg-white p-4 text-black dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-50">
-            {answer}
+        {chat.length > 0 && (
+          <div className="mt-6 flex max-h-[60vh] flex-col gap-3 overflow-y-auto rounded-md border border-zinc-200 p-3 dark:border-zinc-800">
+            {chat.map((msg, i) => (
+              <div
+                key={i}
+                className={
+                  msg.role === 'user'
+                    ? 'max-w-[85%] self-end whitespace-pre-wrap rounded-md bg-black px-4 py-2 text-white dark:bg-white dark:text-black'
+                    : 'max-w-[85%] self-start whitespace-pre-wrap rounded-md border border-zinc-200 bg-white px-4 py-2 text-black dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-50'
+                }
+              >
+                {msg.content}
+              </div>
+            ))}
+          </div>
+        )}
+
+        {ticket && (
+          <div className="relative mt-6 rounded-md border border-zinc-200 bg-white p-4 pr-10 text-black dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-50">
+            <button
+              type="button"
+              onClick={() => setTicket(null)}
+              aria-label="Hide ticket"
+              className="absolute right-2 top-2 rounded px-2 py-1 text-zinc-500 hover:text-black dark:text-zinc-400 dark:hover:text-white"
+            >
+              ✕
+            </button>
+            <p className="font-semibold">
+              🎫 Ticket created{ticket.order_id ? ` for order #${ticket.order_id}` : ''}
+            </p>
+            <p className="mt-1 text-sm text-zinc-600 dark:text-zinc-400">
+              {ticket.category} · {ticket.urgency} priority
+            </p>
+            {ticket.summary && <p className="mt-2 text-sm">{ticket.summary}</p>}
           </div>
         )}
       </main>
