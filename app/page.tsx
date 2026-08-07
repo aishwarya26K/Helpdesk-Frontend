@@ -1,6 +1,9 @@
 'use client'
 
-import { useState } from 'react'
+import { useState, useEffect } from 'react'
+import { supabase } from '@/lib/supabase'
+import LoginForm from './LoginForm'
+import type { Session } from '@supabase/supabase-js'
 
 interface ChatMessage {
   role: 'user' | 'assistant'
@@ -45,11 +48,47 @@ export default function Home() {
   const [ticketLoading, setTicketLoading] = useState(false)
   const [stats, setStats] = useState<UsageStats | null>(null)
   const [showStats, setShowStats] = useState(false)
+  const [session, setSession] = useState<Session | null>(null)
+  const [sessionLoading, setSessionLoading] = useState(true)
+
+  useEffect(() => {
+    supabase.auth.getSession().then(({ data }) => {
+      setSession(data.session)
+      setSessionLoading(false)
+    })
+    const { data: listener } = supabase.auth.onAuthStateChange((_event, newSession) => {
+      setSession(newSession)
+    })
+    return () => listener.subscription.unsubscribe()
+  }, [])
+
+  // Local UI state (chat bubbles, ticket card, usage stats) is scoped to whichever
+  // user is currently logged in on the BACKEND (Postgres, filtered by user_id) — but
+  // this frontend React state has no such scoping on its own. Without this, switching
+  // accounts (logout -> login as someone else) leaves the previous user's chat bubbles
+  // on screen, making it look like the two accounts share history when they don't.
+  useEffect(() => {
+    setChat([])
+    setTicket(null)
+    setStats(null)
+    setText('')
+    setError('')
+  }, [session?.user?.id])
+
+  // Every backend route now requires a verified Supabase JWT (v6). This reads the
+  // current session's access token and returns it as an Authorization header.
+  async function authHeader() {
+    const { data } = await supabase.auth.getSession()
+    return { Authorization: `Bearer ${data.session?.access_token}` }
+  }
 
   async function handleReset() {
     setError('')
     try {
-      const res = await fetch('http://localhost:8000/reset', { method: 'POST' })
+      const res = await fetch('http://localhost:8000/reset', {
+        method: 'POST',
+        headers: { ...(await authHeader()) },
+      })
       if (!res.ok) {
         throw new Error(`Reset failed with status ${res.status}`)
       }
@@ -67,7 +106,10 @@ export default function Home() {
     setTicket(null)
     setTicketLoading(true)
     try {
-      const res = await fetch('http://localhost:8000/ticket', { method: 'POST' })
+      const res = await fetch('http://localhost:8000/ticket', {
+        method: 'POST',
+        headers: { ...(await authHeader()) },
+      })
       const data = await res.json()
 
       if (!res.ok) {
@@ -104,7 +146,7 @@ export default function Home() {
     try {
       const res = await fetch('http://localhost:8000/ask', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', ...(await authHeader()) },
         body: JSON.stringify({ text: question }),
       })
 
@@ -139,12 +181,26 @@ export default function Home() {
     }
   }
 
+  // Gate the whole app behind auth: no session, no chat. Wait for the initial
+  // getSession() check before deciding, to avoid a login-form flash on refresh.
+  if (sessionLoading) return null
+  if (!session) return <LoginForm />
+
   return (
     <div className="flex min-h-screen flex-col items-center bg-zinc-50 px-4 py-10 dark:bg-black">
       <main className="w-full max-w-xl">
-        <h1 className="mb-6 text-2xl font-semibold text-black dark:text-zinc-50">
-          HelpDesk Support Assistant
-        </h1>
+        <div className="mb-6 flex items-center justify-between">
+          <h1 className="text-2xl font-semibold text-black dark:text-zinc-50">
+            HelpDesk Support Assistant
+          </h1>
+          <button
+            type="button"
+            onClick={() => supabase.auth.signOut()}
+            className="rounded-md border border-zinc-300 px-3 py-1.5 text-sm text-black dark:border-zinc-700 dark:text-zinc-50"
+          >
+            Log out
+          </button>
+        </div>
 
         <form onSubmit={handleSubmit} className="flex gap-2">
           <input

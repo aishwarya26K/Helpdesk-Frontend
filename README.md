@@ -16,7 +16,7 @@ Companion backend repo: https://github.com/aishwarya26K/Helpdesk-Backend
 | v3 | Streaming + persona | ✅ |
 | v4 | Token & cost tracking | ✅ (footer parsed out of the stream, shown via a Show/Hide usage panel) |
 | v5 | Structured JSON tickets (JSON mode + schema validation) | ✅ |
-| v6 | Auth & per-user history | ⬜ not started |
+| v6 | Supabase Auth + per-user history in Postgres | ✅ |
 | v7 | Redis & concurrency | ⬜ not started |
 | v8 | Production deployment | ⬜ not started |
 
@@ -27,7 +27,14 @@ npm install
 npm run dev
 ```
 
-Requires the backend running at `http://localhost:8000`.
+Requires the backend running at `http://localhost:8000`, and a
+`.env.local` with:
+```
+NEXT_PUBLIC_SUPABASE_URL=...
+NEXT_PUBLIC_SUPABASE_ANON_KEY=...
+```
+(the `anon` public key — safe for the browser, still governed by RLS;
+never the `service_role` key, which is backend-only.)
 
 ## Features
 
@@ -50,3 +57,13 @@ Requires the backend running at `http://localhost:8000`.
   one-line summary) instead of raw JSON, with a ✕ button to dismiss
   it. A `422` from failed schema validation is caught and shown in
   the error banner instead of a blank/broken card.
+- **Supabase Auth login (v6)** — the whole app is gated behind a
+  `LoginForm` (email/password via `supabase.auth.signInWithPassword`)
+  until a session exists; a **Log out** button calls
+  `supabase.auth.signOut()`. Every fetch to `/ask`, `/ticket`, and
+  `/reset` attaches `Authorization: Bearer <access_token>` from the
+  current Supabase session — the backend now requires this on every
+  route. Local chat/ticket/usage-stats state is cleared whenever the
+  logged-in user changes, so switching accounts starts a visibly
+  clean slate instead of showing the previous user's leftover UI
+  state.
