@@ -8,6 +8,20 @@ export default function Home() {
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
 
+  async function handleReset() {
+    setError('')
+    try {
+      const res = await fetch('http://localhost:8000/reset', { method: 'POST' })
+      if (!res.ok) {
+        throw new Error(`Reset failed with status ${res.status}`)
+      }
+      setAnswer('')
+      setText('')
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to reset')
+    }
+  }
+
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault()
     if (!text.trim()) return
@@ -27,8 +41,18 @@ export default function Home() {
         throw new Error(`Request failed with status ${res.status}`)
       }
 
-      const data = await res.json()
-      setAnswer(data.answer)
+      const reader = res.body?.getReader()
+      if (!reader) {
+        throw new Error('Response body is not readable')
+      }
+      const decoder = new TextDecoder()
+
+      while (true) {
+        const { done, value } = await reader.read()
+        if (done) break
+        const delta = decoder.decode(value, { stream: true })
+        setAnswer((prev) => prev + delta)
+      }
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Something went wrong')
     } finally {
@@ -57,6 +81,14 @@ export default function Home() {
             className="rounded-md bg-black px-4 py-2 text-white disabled:opacity-50 dark:bg-white dark:text-black"
           >
             {loading ? 'Asking...' : 'Ask'}
+          </button>
+          <button
+            type="button"
+            onClick={handleReset}
+            disabled={loading}
+            className="rounded-md border border-zinc-300 px-4 py-2 text-black disabled:opacity-50 dark:border-zinc-700 dark:text-zinc-50"
+          >
+            Reset
           </button>
         </form>
 
