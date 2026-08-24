@@ -17,7 +17,7 @@ Companion backend repo: https://github.com/aishwarya26K/Helpdesk-Backend
 | v4 | Token & cost tracking | ✅ (footer parsed out of the stream, shown via a Show/Hide usage panel) |
 | v5 | Structured JSON tickets (JSON mode + schema validation) | ✅ |
 | v6 | Supabase Auth + per-user history in Postgres | ✅ |
-| v7 | Redis & concurrency | ⬜ not started |
+| v7 | Redis & concurrency | ✅ (no frontend changes required) |
 | v8 | Production deployment | ⬜ not started |
 
 ## Running locally
