@@ -4,6 +4,7 @@ import { useState, useEffect } from 'react'
 import { supabase } from '@/lib/supabase'
 import LoginForm from './LoginForm'
 import type { Session } from '@supabase/supabase-js'
+const API = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000'
 
 interface ChatMessage {
   role: 'user' | 'assistant'
@@ -85,7 +86,7 @@ export default function Home() {
   async function handleReset() {
     setError('')
     try {
-      const res = await fetch('http://localhost:8000/reset', {
+      const res = await fetch(`${API}/reset`, {
         method: 'POST',
         headers: { ...(await authHeader()) },
       })
@@ -106,7 +107,7 @@ export default function Home() {
     setTicket(null)
     setTicketLoading(true)
     try {
-      const res = await fetch('http://localhost:8000/ticket', {
+      const res = await fetch(`${API}/ticket`, {
         method: 'POST',
         headers: { ...(await authHeader()) },
       })
@@ -144,7 +145,7 @@ export default function Home() {
     let raw = ''
 
     try {
-      const res = await fetch('http://localhost:8000/ask', {
+      const res = await fetch(`${API}/ask`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', ...(await authHeader()) },
         body: JSON.stringify({ text: question }),

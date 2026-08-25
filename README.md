@@ -7,6 +7,7 @@ Companion backend repo: https://github.com/aishwarya26K/Helpdesk-Backend
 
 ## Tech Stack
 - Next.js + TypeScript (:3000)
+- Deploy: Vercel (git push deploys)
 
 ## Progress
 | Version | Feature | Status |
@@ -18,7 +19,9 @@ Companion backend repo: https://github.com/aishwarya26K/Helpdesk-Backend
 | v5 | Structured JSON tickets (JSON mode + schema validation) | ✅ |
 | v6 | Supabase Auth + per-user history in Postgres | ✅ |
 | v7 | Redis & concurrency | ✅ (no frontend changes required) |
-| v8 | Production deployment | ⬜ not started |
+| v8 | Production deployment | 🚧 API URL via env, deploy on Vercel |
+
+**Live:** `<VERCEL_URL>` — fill in once deployed.
 
 ## Running locally
 
@@ -27,14 +30,19 @@ npm install
 npm run dev
 ```
 
-Requires the backend running at `http://localhost:8000`, and a
+Requires the backend running (locally `http://localhost:8000`), and a
 `.env.local` with:
 ```
 NEXT_PUBLIC_SUPABASE_URL=...
 NEXT_PUBLIC_SUPABASE_ANON_KEY=...
+NEXT_PUBLIC_API_URL=http://localhost:8000
 ```
 (the `anon` public key — safe for the browser, still governed by RLS;
 never the `service_role` key, which is backend-only.)
+
+`NEXT_PUBLIC_API_URL` is the backend base URL — all fetch calls read it
+instead of a hardcoded `localhost`, so the same build points at the
+deployed Render backend in production just by changing the env var.
 
 ## Features
 
@@ -67,3 +75,20 @@ never the `service_role` key, which is backend-only.)
   logged-in user changes, so switching accounts starts a visibly
   clean slate instead of showing the previous user's leftover UI
   state.
+
+## v8 — Production deployment
+
+Deployed on **Vercel** (git push = deploy). Two things make the same
+build work in prod:
+
+- **`NEXT_PUBLIC_API_URL`** — every call to `/ask`, `/ticket`, `/reset`
+  targets `${process.env.NEXT_PUBLIC_API_URL}/...` instead of a
+  hardcoded `http://localhost:8000`. Set to the deployed Render backend
+  URL in Vercel's env settings; stays `http://localhost:8000` in local
+  `.env.local`.
+- **Supabase public keys** — `NEXT_PUBLIC_SUPABASE_URL` /
+  `NEXT_PUBLIC_SUPABASE_ANON_KEY` set in Vercel env (public, RLS-safe).
+
+The backend's `FRONTEND_URL` must equal this Vercel domain or CORS
+blocks every request. Env vars prefixed `NEXT_PUBLIC_` are inlined into
+the browser bundle at build time — a change requires a redeploy.
