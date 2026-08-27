@@ -19,9 +19,10 @@ Companion backend repo: https://github.com/aishwarya26K/Helpdesk-Backend
 | v5 | Structured JSON tickets (JSON mode + schema validation) | ✅ |
 | v6 | Supabase Auth + per-user history in Postgres | ✅ |
 | v7 | Redis & concurrency | ✅ (no frontend changes required) |
-| v8 | Production deployment | 🚧 API URL via env, deploy on Vercel |
+| v8 | Production deployment | ✅ API URL via env, deployed on Vercel |
 
-**Live:** `<VERCEL_URL>` — fill in once deployed.
+**Live:** https://helpdesk-frontend-rho-six.vercel.app
+(backend: https://helpdesk-backend-bx4x.onrender.com)
 
 ## Running locally
 
@@ -51,6 +52,10 @@ deployed Render backend in production just by changing the env var.
   appending each chunk to the UI as it arrives.
 - **Reset** button clears the displayed conversation and calls the
   backend's `POST /reset` to clear server-side history.
+- **History on load** — on login/mount the app fetches `GET /history`
+  and repopulates the chat bubbles, so a page refresh keeps the visible
+  conversation (React state alone is wiped on reload; the turns live
+  server-side in Postgres/Redis per user).
 - **Chat history view** — messages render as a scrollable list of
   alternating bubbles (user right-aligned/dark, assistant
   left-aligned/bordered) inside a fixed-height container, instead of
