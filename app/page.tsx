@@ -74,6 +74,18 @@ export default function Home() {
     setStats(null)
     setText('')
     setError('')
+    if (!session) return
+    // Repopulate chat bubbles from the backend (Postgres source of truth) so a
+    // page refresh doesn't lose the visible conversation — React state alone is
+    // wiped on reload, but the turns still live server-side per user_id.
+    ;(async () => {
+      try {
+        const res = await fetch(`${API}/history`, { headers: { ...(await authHeader()) } })
+        if (res.ok) setChat(await res.json())
+      } catch {
+        // non-fatal: just start with an empty view
+      }
+    })()
   }, [session?.user?.id])
 
   // Every backend route now requires a verified Supabase JWT (v6). This reads the
